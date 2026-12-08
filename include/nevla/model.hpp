@@ -7,6 +7,8 @@
      auto admins = User.find({{"role", "admin"}}).sort("-createdAt").limit(10).exec();                    */
 
 #include <chrono>
+#include <functional>
+#include <type_traits>
 #include <future>
 #include <map>
 #include <memory>
@@ -46,6 +48,13 @@ auto async(F &&fn) {
 // Like mongoose.set('debug', true): print every operation to stderr, or receive it in a callback
 void setDebug(bool on);
 void setDebug(std::function<void(const std::string &collection, const std::string &op, const Value &args)> fn);
+// a plain lambda would otherwise be ambiguous (a capture-less lambda also converts to bool)
+template <class F>
+    requires std::is_invocable_v<F &, const std::string &, const std::string &, const Value &> &&
+             (!std::is_same_v<std::decay_t<F>, bool>)
+void setDebug(F fn) {
+    setDebug(std::function<void(const std::string &, const std::string &, const Value &)>(std::move(fn)));
+}
 // Automatic index creation failed (e.g. duplicates already in the collection). Operations keep working.
 // Default: print to stderr. Model::createIndexes() throws instead.
 void onIndexError(std::function<void(const std::string &model, const std::string &message)> fn);

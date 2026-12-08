@@ -3,6 +3,15 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [0.5.1] - 2026-12-08
+
+### Fixed
+- **Models in global variables of other files**: the model registry is now created on first use (a
+  function-local static) instead of at static-initialisation time, so `nevla::model(...)` in a global variable of
+  another `.cc` file (the usual `models/` layout) no longer crashes or loses the model before `main()`.
+- **`setDebug` with a plain lambda**: a new template overload accepts any callable taking
+  `(collection, op, args)`. Before, a capture-less lambda was ambiguous with `setDebug(bool)` and did not compile.
+
 ## [0.5.0] - 2026-11-19
 
 ### Added (features Mongoose does not have)

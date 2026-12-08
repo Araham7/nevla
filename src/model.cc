@@ -121,7 +121,12 @@ std::shared_ptr<Conn> gConn;
 std::atomic<uint64_t> gGeneration{0};
 
 std::mutex gModelsMu;
-std::map<std::string, std::shared_ptr<ModelImpl>> gModels;
+// a function-local static, so models can be created in global variables of other files
+// (static initialisation order: this is built on first use, not "some time before main")
+std::map<std::string, std::shared_ptr<ModelImpl>> &gModelsRef() {
+    static std::map<std::string, std::shared_ptr<ModelImpl>> m;
+    return m;
+}
 
 std::mutex gHookMu;
 std::atomic<bool> gDebug{false};
@@ -438,8 +443,8 @@ std::string pluralize(const std::string &name) {
 
 std::shared_ptr<ModelImpl> lookup(const std::string &name) {
     std::lock_guard<std::mutex> lk(gModelsMu);
-    auto it = gModels.find(name);
-    if (it == gModels.end())
+    auto it = gModelsRef().find(name);
+    if (it == gModelsRef().end())
         throw Error("nevla: model \"" + name + "\" is not registered (call nevla::model(name, schema) first)");
     return it->second;
 }
@@ -2636,8 +2641,8 @@ Aggregate &Aggregate::lookup(const std::string &from, const std::string &localFi
     std::string coll = from;
     {
         std::lock_guard<std::mutex> lk(gModelsMu);
-        auto it = gModels.find(from);
-        if (it != gModels.end()) coll = it->second->collection;  // a model name -> its collection
+        auto it = gModelsRef().find(from);
+        if (it != gModelsRef().end()) coll = it->second->collection;  // a model name -> its collection
     }
     stages_.push_back(Value{
         {"$lookup", Value{{"from", coll}, {"localField", localField}, {"foreignField", foreignField}, {"as", as}}}});
@@ -3108,7 +3113,7 @@ Model Model::discriminator(const std::string &name, const Schema &extra) const {
         m_->children[name] = child;
     }
     std::lock_guard<std::mutex> lk(gModelsMu);
-    gModels[name] = child;
+    gModelsRef()[name] = child;
     return Model(child);
 }
 
@@ -3498,7 +3503,7 @@ Model model(const std::string &name, const Schema &schema, const std::string &co
                        : !schema.options.collection.empty() ? schema.options.collection
                                                             : pluralize(name);
     std::lock_guard<std::mutex> lk(gModelsMu);
-    gModels[name] = impl;
+    gModelsRef()[name] = impl;
     return Model(impl);
 }
 
@@ -3531,7 +3536,7 @@ void dropDatabase() {
         });
     }
     std::lock_guard<std::mutex> lk(gModelsMu);
-    for (auto &kv : gModels) {
+    for (auto &kv : gModelsRef()) {
         kv.second->indexGen = 0;
         cacheInvalidate(*kv.second);
     }
@@ -3691,7 +3696,7 @@ Model model(const std::string &name) { return Model(lookup(name)); }
 std::vector<std::string> modelNames() {
     std::lock_guard<std::mutex> lk(gModelsMu);
     std::vector<std::string> out;
-    for (const auto &kv : gModels) out.push_back(kv.first);
+    for (const auto &kv : gModelsRef()) out.push_back(kv.first);
     return out;
 }
 
